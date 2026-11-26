@@ -713,6 +713,47 @@ pnpm add -g --allow-build=@ladybugdb/core --allow-build=gitnexus --allow-build=t
 gitnexus serve
 ```
 
+### WSL: Windows native binary (invalid ELF header)
+
+When Linux Node.js under WSL loads a Windows-installed LadybugDB
+native binary (lbugjs.node), the native load can fail with
+invalid ELF header.
+
+This can occur when WSL inherits Windows npm executable paths
+or when Windows and Linux share the same node_modules directory.
+
+Do not repair the Windows installation from WSL.
+Keep separate GitNexus installations for Windows and Linux.
+
+Inside WSL, verify your executable locations and npm prefix:
+
+    command -v node
+    node -p "process.platform"
+    command -v npm
+    npm config get prefix
+    command -v gitnexus
+
+Ensure Node.js and npm belong to Linux and npm uses a Linux-owned
+installation prefix. Then install GitNexus inside WSL:
+
+    npm install -g gitnexus
+    hash -r
+    command -v gitnexus
+
+If GitNexus still resolves to a Windows installation, place the
+Linux npm executable directory before Windows npm directories
+in your PATH.
+
+For source development, use separate Windows and Linux checkouts
+with independently installed dependencies. Do not share
+node_modules between operating systems.
+
+A Windows-mounted path alone does not indicate an incompatible
+binary. GitNexus checks the binary format when a native load
+fails under WSL.
+
+See [#1220](https://github.com/abhigyanpatwari/GitNexus/issues/1220).
+
 ### Linux: `GLIBC_2.34' not found`
 
 ```

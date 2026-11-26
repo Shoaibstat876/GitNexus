@@ -218,6 +218,39 @@ export function prepareLbugNativeBinary(overridePkgDir?: string): void {
   }
 }
 
+/**
+ * Identify a Windows PE binary without reading the entire native addon.
+ * A mounted Windows path alone does not imply an incompatible binary.
+ */
+function isWindowsNativeBinary(binaryPath: string): boolean {
+  try {
+    const fd = fs.openSync(binaryPath, 'r');
+    try {
+      const header = Buffer.alloc(64);
+      if (fs.readSync(fd, header, 0, header.length, 0) !== header.length) {
+        return false;
+      }
+
+      if (header[0] !== 0x4d || header[1] !== 0x5a) {
+        return false;
+      }
+
+      const peOffset = header.readUInt32LE(60);
+      if (peOffset < header.length) return false;
+
+      const signature = Buffer.alloc(4);
+      return (
+        fs.readSync(fd, signature, 0, signature.length, peOffset) === signature.length &&
+        signature.equals(Buffer.from([0x50, 0x45, 0x00, 0x00]))
+      );
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+}
+
 export function checkLbugNative(overridePkgDir?: string): NativeCheckResult {
   let pkgDir: string;
 
@@ -292,6 +325,42 @@ export function checkLbugNative(overridePkgDir?: string): NativeCheckResult {
         `  ${describeNativeLoadFailure(probe)}`,
         '',
         glibcExplanation,
+      ].join('\n'),
+    };
+  }
+
+  // A Windows addon cannot be loaded by Linux Node.js under WSL.
+  // Repairing the Windows installation in place may break its native binary.
+  if (
+    process.platform === 'linux' &&
+    (process.env.WSL_DISTRO_NAME || process.env.WSL_INTEROP) &&
+    isWindowsNativeBinary(binaryPath)
+  ) {
+    return {
+      ok: false,
+      binaryPath,
+      kind: 'load_failed',
+      message: [
+        'LadybugDB native binary (lbugjs.node) exists but failed to load:',
+        `  ${describeNativeLoadFailure(probe)}`,
+        '',
+        'A Windows native binary was detected while running Linux Node.js under WSL.',
+        'Do not repair the Windows installation from WSL.',
+        '',
+        'Use separate Windows and Linux GitNexus installations.',
+        'Inside WSL, verify that Node.js and npm belong to Linux:',
+        '  command -v node',
+        '  node -p "process.platform"',
+        '  command -v npm',
+        '  npm config get prefix',
+        '',
+        'With a Linux npm installation and Linux-owned prefix, install:',
+        '  npm install -g gitnexus',
+        '  hash -r',
+        '  command -v gitnexus',
+        '',
+        'For a source checkout, install dependencies separately in Linux.',
+        'Do not reuse Windows node_modules under WSL.',
       ].join('\n'),
     };
   }
