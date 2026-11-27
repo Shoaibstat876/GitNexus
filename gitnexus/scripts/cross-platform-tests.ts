@@ -426,6 +426,7 @@ const WORKER_THREADS = [
 const NATIVE_ADDON_SMOKE = [
   // bunx skips the native install copy; recover it before recording identity.
   'test/unit/lbug-native-check.test.ts',
+  'test/unit/wsl-native-check.test.ts',
   'test/unit/lazy-action.test.ts',
   'test/integration/tree-sitter-languages.test.ts',
   'test/integration/parsing.test.ts',
