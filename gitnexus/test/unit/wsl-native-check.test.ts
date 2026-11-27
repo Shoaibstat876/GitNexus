@@ -15,45 +15,48 @@ vi.mock('node:child_process', async (importOriginal) => ({
 import { checkLbugNative } from '../../src/core/lbug/native-check.js';
 
 describe('WSL native binary diagnostics (#1220)', () => {
-  it('provides Linux installation guidance for a Windows binary under WSL', () => {
-    const pkgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lbug-wsl-'));
-    const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  it.each([64, 8192])(
+    'provides Linux installation guidance for a Windows binary under WSL (PE offset %i)',
+    (peOffset) => {
+      const pkgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lbug-wsl-'));
+      const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
 
-    try {
-      const binary = Buffer.alloc(128);
-      binary.write('MZ', 0, 'ascii');
-      binary.writeUInt32LE(64, 60);
-      binary.write('PE\0\0', 64, 'ascii');
+      try {
+        const binary = Buffer.alloc(peOffset + 64);
+        binary.write('MZ', 0, 'ascii');
+        binary.writeUInt32LE(peOffset, 60);
+        binary.write('PE\0\0', peOffset, 'ascii');
 
-      fs.writeFileSync(path.join(pkgDir, 'lbugjs.node'), binary);
+        fs.writeFileSync(path.join(pkgDir, 'lbugjs.node'), binary);
 
-      h.spawnSync.mockReturnValue({
-        status: 1,
-        signal: null,
-        stderr: 'Error: lbugjs.node: invalid ELF header',
-      });
+        h.spawnSync.mockReturnValue({
+          status: 1,
+          signal: null,
+          stderr: 'Error: lbugjs.node: invalid ELF header',
+        });
 
-      vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu');
+        vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu');
 
-      Object.defineProperty(process, 'platform', {
-        value: 'linux',
-      });
+        Object.defineProperty(process, 'platform', {
+          value: 'linux',
+        });
 
-      const result = checkLbugNative(pkgDir);
+        const result = checkLbugNative(pkgDir);
 
-      expect(result.ok).toBe(false);
-      expect(result.kind).toBe('load_failed');
-      expect(result.message).toContain('WSL');
-      expect(result.message).toContain('Linux');
-      expect(result.message).toContain('command -v gitnexus');
-      expect(result.message).not.toContain('To repair:');
-    } finally {
-      Object.defineProperty(process, 'platform', originalPlatform);
-      vi.unstubAllEnvs();
-      h.spawnSync.mockReset();
-      fs.rmSync(pkgDir, { recursive: true, force: true });
-    }
-  });
+        expect(result.ok).toBe(false);
+        expect(result.kind).toBe('load_failed');
+        expect(result.message).toContain('WSL');
+        expect(result.message).toContain('Linux');
+        expect(result.message).toContain('command -v gitnexus');
+        expect(result.message).not.toContain('To repair:');
+      } finally {
+        Object.defineProperty(process, 'platform', originalPlatform);
+        vi.unstubAllEnvs();
+        h.spawnSync.mockReset();
+        fs.rmSync(pkgDir, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe('WSL diagnostic boundary cases', () => {
